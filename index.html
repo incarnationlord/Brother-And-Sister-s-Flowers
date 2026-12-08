@@ -15,11 +15,6 @@
 <meta name="twitter:image" content="https://placehold.jp/110/f4b4c4/27272a/1200x630.png?text=%E5%85%84%E5%A6%B9%E3%81%AE%E8%8A%B1">
 <meta name="description" content="兄妹の花で『詠み人知らず』ができる非公式Webサイト。１人から遊べます。">
 <title>［非公式］兄妹の花で詠み人知らず</title>
-<script>
-    window.YOMIBITO_CLOUD_CONFIG = {
-      databaseUrl: "https://brother-and-sister-s-flowers-default-rtdb.firebaseio.com/"
-    };
-</script>
 <script src="https://cdn.tailwindcss.com/3.4.17"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
@@ -1299,6 +1294,20 @@ AIスパイ、そしてあなた自身が摘発されないように、立ち振
 <div class="flex items-center justify-end gap-2 pt-2 border-t border-zinc-300">
 <button type="button" id="btn-cancel-quick-rename" class="px-4 py-2 rounded-xl border border-zinc-300 bg-white hover:bg-zinc-200 text-zinc-700 font-bold text-xs">キャンセル</button>
 <button type="button" id="btn-confirm-quick-rename" class="px-5 py-2 rounded-xl btn-usumomo font-bold text-xs shadow-sm">変更する</button>
+</div>
+</div>
+</div>
+<div id="modal-solo-random-replay-confirm" class="fixed inset-0 z-50 hidden bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+<div class="bg-[#f3f4f6] rounded-2xl max-w-sm w-full tanzaku-shadow border border-zinc-300 p-5 space-y-4">
+<h3 class="text-base font-bold serif-jp text-zinc-900">お題の確認</h3>
+<p class="text-sm text-zinc-800 leading-relaxed">お題をランダムで変更しますか？</p>
+<label class="flex items-center gap-2 text-xs text-zinc-700 cursor-pointer select-none">
+<input type="checkbox" id="chk-skip-solo-random-replay" class="w-4 h-4 rounded border-zinc-300 text-pink-600 focus:ring-pink-400">
+<span>今後この確認を表示しない</span>
+</label>
+<div class="flex items-center justify-end gap-2 pt-2 border-t border-zinc-300">
+<button type="button" id="btn-solo-random-replay-no" class="px-4 py-2 rounded-xl border border-zinc-300 bg-white hover:bg-zinc-200 text-zinc-700 font-bold text-xs">いいえ</button>
+<button type="button" id="btn-solo-random-replay-yes" class="px-5 py-2 rounded-xl btn-usumomo font-bold text-xs shadow-sm">はい</button>
 </div>
 </div>
 </div>
@@ -3695,6 +3704,7 @@ return { roomKeyword: p.keyword, roomId: p.roomId };
 })(),
 flowerUsedManually: false,
 skipSubmitConfirm: false,
+soloUsedRandomFlower: false,
 myLastSeen: Date.now(),
 playerCount: 4,
 waitingSlots: [],
@@ -3883,6 +3893,7 @@ document.getElementById('view-result').classList.add('hidden');
 document.getElementById('modal-suspect-decided').classList.add('hidden');
 document.getElementById('modal-undercover-result').classList.add('hidden');
 document.getElementById('modal-double-spy-notice').classList.add('hidden');
+resetSoloRandomReplayStateOnLobbyReturn();
 document.getElementById('view-lobby').classList.remove('hidden');
 document.getElementById('btn-back-lobby').classList.add('hidden');
 updateHeaderUserNameBadge();
@@ -4126,6 +4137,53 @@ state.personalHistoryPoems = parsed.slice(0, 10);
 }
 }
 } catch (e) {}
+}
+const SOLO_RANDOM_REPLAY_PREF_KEY = 'yomibito_solo_random_replay_pref_v1';
+function loadSoloRandomReplayPref() {
+try {
+if (typeof localStorage === 'undefined') return { skipModal: false, autoChange: false };
+const raw = localStorage.getItem(SOLO_RANDOM_REPLAY_PREF_KEY);
+if (!raw) return { skipModal: false, autoChange: false };
+const parsed = JSON.parse(raw);
+return {
+skipModal: !!(parsed && parsed.skipModal),
+autoChange: !!(parsed && parsed.autoChange)
+};
+} catch (e) {
+return { skipModal: false, autoChange: false };
+}
+}
+function saveSoloRandomReplayPref(skipModal, autoChange) {
+try {
+if (typeof localStorage === 'undefined') return;
+localStorage.setItem(SOLO_RANDOM_REPLAY_PREF_KEY, JSON.stringify({
+skipModal: !!skipModal,
+autoChange: !!autoChange
+}));
+} catch (e) {}
+}
+function resetSoloRandomReplayStateOnLobbyReturn() {
+state.soloUsedRandomFlower = false;
+saveSoloRandomReplayPref(false, false);
+const chk = document.getElementById('chk-skip-solo-random-replay');
+if (chk) chk.checked = false;
+}
+function proceedSoloPlayAgain(shouldChangeFlower) {
+if (shouldChangeFlower) {
+const candidates = FLOWERS.filter(f => f.id !== state.selectedFlowerId);
+const pool = candidates.length > 0 ? candidates : FLOWERS;
+const pick = pool[Math.floor(Math.random() * pool.length)];
+if (pick) {
+state.selectedFlowerId = pick.id;
+renderFlowerGridInto('lobby-flower-grid', false);
+showToast(`お題を「${pick.name}」に変更しました`);
+}
+}
+state.inGame = false;
+state.waitingSlots = [];
+state.shuffleOrder = !!state.soloShuffleOrder;
+syncWaitingSlotsWithCount();
+startGameFromWaitingRoom(false);
 }
 function saveLastUsedUserName(name) {
 const clean = (name || '').trim() || '007';
@@ -4381,6 +4439,7 @@ ${aliasBadges}
 </div>
 `;
 card.addEventListener('click', () => {
+state.soloUsedRandomFlower = false;
 state.selectedFlowerId = flower.id;
 renderFlowerGridInto('lobby-flower-grid', false);
 renderFlowerGridInto('waiting-flower-grid', false);
@@ -5085,6 +5144,7 @@ document.getElementById('view-waiting').classList.add('hidden');
 document.getElementById('view-game').classList.add('hidden');
 document.getElementById('view-spy-guess').classList.add('hidden');
 document.getElementById('view-result').classList.add('hidden');
+resetSoloRandomReplayStateOnLobbyReturn();
 document.getElementById('view-lobby').classList.remove('hidden');
 document.getElementById('btn-back-lobby').classList.add('hidden');
 updateHeaderUserNameBadge();
@@ -6865,6 +6925,12 @@ if (hasMyIdInRoom && p.id && state.myPlayerId) return false;
 return p.name === state.currentUserName || (p.realName && p.realName === state.currentUserName);
 }
 function startParticipantVoting() {
+if (state.lobbyMode === 'solo') {
+state.finishVoteState = null;
+document.getElementById('modal-finish-vote').classList.add('hidden');
+finishPoem();
+return;
+}
 const proposerName = state.currentUserName || '007';
 const titleEl = document.getElementById('finish-modal-title');
 if (titleEl) {
@@ -9244,6 +9310,7 @@ RoomSyncEngine.pushRoomState(state.roomPhase);
 }
 document.getElementById('btn-random-flower').addEventListener('click', () => {
 const pick = FLOWERS[Math.floor(Math.random() * FLOWERS.length)];
+state.soloUsedRandomFlower = true;
 state.selectedFlowerId = pick.id;
 renderFlowerGridInto('lobby-flower-grid', true);
 RoomSyncEngine.pushRoomState();
@@ -10171,6 +10238,7 @@ document.getElementById('view-result').classList.add('hidden');
 document.getElementById('modal-double-spy-notice').classList.add('hidden');
 document.getElementById('modal-suspect-decided').classList.add('hidden');
 document.getElementById('modal-undercover-result').classList.add('hidden');
+resetSoloRandomReplayStateOnLobbyReturn();
 document.getElementById('view-lobby').classList.remove('hidden');
 document.getElementById('btn-back-lobby').classList.add('hidden');
 updateHeaderUserNameBadge();
@@ -10233,11 +10301,21 @@ syncLatestCarnationPoemHistory();
 state.preCompletionStampsSnapshot = null;
 clearBotTimer();
 if (state.lobbyMode === 'solo') {
-state.inGame = false;
-state.waitingSlots = [];
-state.shuffleOrder = !!state.soloShuffleOrder;
-syncWaitingSlotsWithCount();
-startGameFromWaitingRoom(false);
+if (state.soloUsedRandomFlower) {
+const pref = loadSoloRandomReplayPref();
+if (pref.skipModal) {
+proceedSoloPlayAgain(pref.autoChange);
+return;
+}
+const modal = document.getElementById('modal-solo-random-replay-confirm');
+const chk = document.getElementById('chk-skip-solo-random-replay');
+if (chk) chk.checked = false;
+if (modal) {
+modal.classList.remove('hidden');
+return;
+}
+}
+proceedSoloPlayAgain(false);
 } else {
 try {
 const latestSnap = await RoomSyncEngine.fetchRoomSnapshot(state.roomKeyword, state.roomId, true);
@@ -10807,6 +10885,28 @@ RoomSyncEngine.pushRoomState();
 }
 showToast(`通り名を「${nextName}」に変更しました`);
 }
+});
+}
+const modalSoloRandomReplay = document.getElementById('modal-solo-random-replay-confirm');
+const chkSkipSoloRandomReplay = document.getElementById('chk-skip-solo-random-replay');
+const btnSoloRandomReplayNo = document.getElementById('btn-solo-random-replay-no');
+const btnSoloRandomReplayYes = document.getElementById('btn-solo-random-replay-yes');
+if (btnSoloRandomReplayNo) {
+btnSoloRandomReplayNo.addEventListener('click', () => {
+if (chkSkipSoloRandomReplay && chkSkipSoloRandomReplay.checked) {
+saveSoloRandomReplayPref(true, false);
+}
+if (modalSoloRandomReplay) modalSoloRandomReplay.classList.add('hidden');
+proceedSoloPlayAgain(false);
+});
+}
+if (btnSoloRandomReplayYes) {
+btnSoloRandomReplayYes.addEventListener('click', () => {
+if (chkSkipSoloRandomReplay && chkSkipSoloRandomReplay.checked) {
+saveSoloRandomReplayPref(true, true);
+}
+if (modalSoloRandomReplay) modalSoloRandomReplay.classList.add('hidden');
+proceedSoloPlayAgain(true);
 });
 }
 document.getElementById('btn-share-x').addEventListener('click', () => {
